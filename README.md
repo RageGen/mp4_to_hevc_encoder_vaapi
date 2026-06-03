@@ -1,6 +1,6 @@
 # HEVC Video Compressor
 
-A recursive video compression script for Linux that converts H.264 videos to HEVC (H.265) using FFmpeg VAAPI hardware acceleration.
+A recursive video compression script for Linux that converts H.264 videos to HEVC (H.265) using FFmpeg hardware acceleration.
 
 The script scans directories recursively, skips already processed files using a cache system, and replaces original files only if compression reduces file size.
 
@@ -8,7 +8,7 @@ The script scans directories recursively, skips already processed files using a 
 
 - Recursive video discovery
 - H.264 to HEVC conversion
-- VAAPI hardware acceleration support
+- Multiple hardware backends: VAAPI (AMD/Intel), NVIDIA (NVDEC + NVENC), Software (libx265)
 - Automatic quality selection based on file size
 - Progress bar for encoding
 - Persistent cache system
@@ -22,95 +22,83 @@ The script scans directories recursively, skips already processed files using a 
 ## Requirements
 
 - Python 3.8+
-- FFmpeg compiled with VAAPI support
-- Intel or AMD GPU with VAAPI support
-- Linux system with `/dev/dri/renderD128`
-- Python packages:
-  - rich
+- FFmpeg compiled with VAAPI and/or NVENC support
+- Python packages: `rich`
 
-# HEVC Video Compressor
+### Per backend
 
-A recursive video compression script for Linux that converts H.264 videos to HEVC (H.265) using FFmpeg VAAPI hardware acceleration.
-
-The script scans directories recursively, skips already processed files using a cache system, and replaces original files only if compression reduces file size.
-
-## Features
-
-- Recursive video discovery
-- H.264 to HEVC conversion
-- VAAPI hardware acceleration support
-- Automatic quality selection based on file size
-- Progress bar for encoding
-- Persistent cache system
-- Safe temporary file handling
-- Automatic skipping of:
-  - already encoded HEVC videos
-  - unsupported codecs
-  - previously processed files
-  - files without compression gain
-
-## Requirements
-
-- Python 3.8+
-- FFmpeg compiled with VAAPI support
-- Intel or AMD GPU with VAAPI support
-- Linux system with `/dev/dri/renderD128`
-- Python packages:
-  - rich
+| Backend | Hardware | Extra requirement |
+|---|---|---|
+| `vaapi` | AMD / Intel GPU | `/dev/dri/renderD128`, FFmpeg with VAAPI |
+| `nvidia` | NVIDIA GPU | CUDA drivers, FFmpeg with NVENC/NVDEC |
+| `software` | CPU only | FFmpeg with libx265 |
 
 ## Installation
-
-Install dependencies:
 
 ```bash
 pip install rich
 ```
-Install FFmpeg with standart codecs if it is not already installed.
+
+Install FFmpeg with the codecs for your backend if not already present.
 
 ## Usage
 
-Run the script inside a directory containing videos:
+```bash
+python3 main.py [directory] [--backend vaapi|nvidia|software]
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `directory` | `.` (current) | Root directory to scan recursively |
+| `--backend` | `vaapi` | Encoding backend to use |
+
+### Examples
 
 ```bash
-python3 main.py 
+# VAAPI (AMD/Intel) — current directory
+python3 main.py --backend vaapi
+
+# NVIDIA — specific directory
+python3 main.py /mnt/videos --backend nvidia
+
+# Software (CPU) fallback
+python3 main.py /mnt/videos --backend software
 ```
+
 ## Supported Formats
 
-Input formats:
-
-- .mp4
-- .mov
-- .mkv
-- .avi
-- .webm
-
-Output format:
-
-- HEVC H.265 in MP4 container
+**Input:** `.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`  
+**Output:** HEVC H.265 in MP4 container
 
 ## Quality Logic
 
-The script automatically selects encoding quality depending on source file size.
+Quality is selected automatically based on source file size:
+
+| File size | VAAPI `global_quality` | NVIDIA `-cq` | Software `-crf` |
+|---|---|---|---|
+| > 4 GB | 28 | 28 | 28 |
+| > 2 GB | 26 | 26 | 26 |
+| > 1 GB | 24 | 24 | 24 |
+| ≤ 1 GB | 23 | 22 | 23 |
+
+Lower value = better quality / larger file.
 
 ## Cache System
 
-The script stores processed file metadata in:
-```
-.hevc_cache.json
-```
-Files are skipped if size and modification time have not changed.
+Processed file metadata is stored in `.hevc_cache.json` next to where the script is run. Files are skipped if size and modification time have not changed since last run.
 
 ## Notes
+
 - Original files are replaced only when compression saves disk space.
 - Audio is re-encoded to AAC 128 kbps.
-- Files already encoded with HEVC are skipped.
-- Unsupported codecs are ignored.
+- Stale `.temp.mp4` files from interrupted runs are cleaned up automatically.
 
 ## Example Output
 
 ```
-📂 ./Movies
+Backend: NVIDIA (NVDEC + NVENC)
 
+📂 /mnt/videos/Movies
 Compressed: video1.mp4 (-523.41 MB)
 Skipped: video2.mkv (already HEVC)
 Cache skip: video3.mp4
@@ -124,4 +112,5 @@ Saved space: 4123.77 MB
 ```
 
 ## License
-This project is licensed under the [MIT](https://choosealicense.com/licenses/mit/) License - see the LICENSE file for details.
+
+This project is licensed under the [MIT](https://choosealicense.com/licenses/mit/) License.
